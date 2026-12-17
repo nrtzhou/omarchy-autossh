@@ -261,17 +261,37 @@ Item {
         font.pixelSize: Style.font.caption
       }
 
-      Dropdown {
+      Item {
         width: parent.width
-        showLabel: false
-        rowHeight: root.fieldHeight
-        foreground: root.foreground
-        fontFamily: root.fontFamily
-        options: root.hostOptions
-        value: root.tunnelHost
-        onChanged: function(value) {
-          root.tunnelHost = value
-          root.localError = ""
+        height: root.fieldHeight
+
+        Dropdown {
+          anchors.fill: parent
+          showLabel: false
+          rowHeight: root.fieldHeight
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          options: root.hostOptions
+          value: root.tunnelHost
+          onChanged: function(value) {
+            root.tunnelHost = value
+            root.localError = ""
+          }
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.leftMargin: Style.spacing.controlPaddingX + Style.normalBorderWidth
+          anchors.rightMargin: Style.spacing.controlGap + Style.font.body + Style.spacing.md
+          visible: root.tunnelHost === ""
+          text: root.strings.t("editor.host.placeholder")
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          elide: Text.ElideRight
         }
       }
 

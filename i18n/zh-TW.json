@@ -35,6 +35,7 @@
   "editor.name": "名稱",
   "editor.name.placeholder": "例如 Relay Redis",
   "editor.host": "SSH 主機",
+  "editor.host.placeholder": "選擇 SSH 主機",
   "editor.host.empty": "未在 ~/.ssh/config 中找到主機設定",
   "editor.autostart": "登入時啟動",
   "editor.forwards": "轉送規則",

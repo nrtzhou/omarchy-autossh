@@ -35,6 +35,7 @@
   "editor.name": "名称",
   "editor.name.placeholder": "例如 Relay Redis",
   "editor.host": "SSH 主机",
+  "editor.host.placeholder": "选择 SSH 主机",
   "editor.host.empty": "未在 ~/.ssh/config 中找到主机配置",
   "editor.autostart": "登录时启动",
   "editor.forwards": "转发规则",

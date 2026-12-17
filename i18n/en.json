@@ -36,6 +36,7 @@
   "editor.name": "Name",
   "editor.name.placeholder": "e.g. Relay Redis",
   "editor.host": "SSH host",
+  "editor.host.placeholder": "Select an SSH host",
   "editor.host.empty": "No Host entries in ~/.ssh/config",
   "editor.autostart": "Start at login",
   "editor.forwards": "Forwards",
