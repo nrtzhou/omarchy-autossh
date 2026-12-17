@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "nrtzhou.autossh",
+  "name": "Autossh",
+  "version": "1.0.0",
+  "author": "nrtzhou",
+  "license": "MIT",
+  "description": "Autossh tunnel status, control, and editing in the Omarchy bar.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Autossh",
+    "description": "View, start, stop, and edit autossh SSH tunnels.",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 10
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 5,
+        "max": 3600,
+        "step": 5,
+        "defaultValue": 10
+      }
+    ]
+  }
+}
