@@ -23,6 +23,12 @@ Item {
   property bool autostart: true
   property var forwards: []
   property string localError: ""
+  property bool hostPicked: false
+
+  readonly property int fieldHeight: fieldMetrics.implicitHeight
+  readonly property int typeColumnWidth: Style.space(112)
+  readonly property int portColumnWidth: Style.space(84)
+  readonly property bool suggestionsVisible: hostField.fieldFocused && !hostPicked && hostSuggestions.length > 0
 
   signal saveRequested(var tunnel)
   signal cancelRequested()
@@ -34,15 +40,20 @@ Item {
   readonly property var hostSuggestions: {
     var query = String(tunnelHost || "").trim().toLowerCase()
     var source = service && service.hosts instanceof Array ? service.hosts : []
-    var result = []
-    for (var i = 0; i < source.length && result.length < 5; i++) {
-      var alias = String(source[i].alias || "")
-      if (alias === "") continue
-      if (query !== "" && alias.toLowerCase().indexOf(query) === -1) continue
-      if (alias.toLowerCase() === query) continue
-      result.push(source[i])
+    var all = []
+    for (var i = 0; i < source.length; i++) {
+      if (String(source[i].alias || "") !== "") all.push(source[i])
     }
-    return result
+    if (query === "") return all.slice(0, 5)
+    var exact = false
+    var matches = []
+    for (var j = 0; j < all.length; j++) {
+      var alias = String(all[j].alias || "")
+      var lower = alias.toLowerCase()
+      if (lower === query) exact = true
+      if (lower.indexOf(query) !== -1) matches.push(all[j])
+    }
+    return (exact ? all : matches).slice(0, 5)
   }
 
   width: parent ? parent.width : implicitWidth
@@ -166,11 +177,22 @@ Item {
     event.accepted = true
   }
 
+  // Measures the kit's TextField height so dropdowns in this form can match it.
+  TextField {
+    id: fieldMetrics
+    visible: false
+    width: 200
+    foreground: root.foreground
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.body
+  }
+
   component LabeledField: Column {
     id: field
     property string label: ""
     property string placeholder: ""
     property alias text: input.text
+    readonly property bool fieldFocused: input.activeFocus
     signal edited(string text)
 
     spacing: Style.space(2)
@@ -186,6 +208,7 @@ Item {
     TextField {
       id: input
       width: parent.width
+      implicitHeight: root.fieldHeight
       foreground: root.foreground
       placeholderText: field.placeholder
       font.family: root.fontFamily
@@ -232,72 +255,91 @@ Item {
         text: root.tunnelHost
         onEdited: function(text) {
           root.tunnelHost = text
+          root.hostPicked = false
           root.localError = ""
         }
       }
 
+      Connections {
+        target: hostField
+        function onFieldFocusedChanged() { if (hostField.fieldFocused) root.hostPicked = false }
+      }
+
       Text {
         textFormat: Text.PlainText
-        visible: hostField.activeFocus && root.hostSuggestions.length > 0
+        visible: root.suggestionsVisible
         text: root.strings.t("editor.host.suggestions")
         color: root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
       }
 
-      Column {
+      BorderSurface {
+        visible: root.suggestionsVisible
         width: parent.width
-        spacing: Style.space(2)
-        visible: hostField.activeFocus && root.hostSuggestions.length > 0
+        height: suggestionColumn.implicitHeight + Style.space(8)
+        radius: Style.cornerRadius
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.04)
+        borderSpec: Border.flat(Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.16), 1)
 
-        Repeater {
-          model: root.hostSuggestions
-          delegate: CursorSurface {
-            required property var modelData
-            width: parent.width
-            implicitHeight: suggestion.implicitHeight + Style.space(8)
-            foreground: root.foreground
+        Column {
+          id: suggestionColumn
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.margins: Style.space(4)
+          spacing: Style.space(2)
 
-            MouseArea {
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                var alias = String(modelData.alias || "")
-                root.tunnelHost = alias
-                hostField.text = alias
-                root.localError = ""
-                hostField.forceActiveFocus()
+          Repeater {
+            model: root.hostSuggestions
+            delegate: CursorSurface {
+              required property var modelData
+              width: parent.width
+              implicitHeight: suggestion.implicitHeight + Style.space(8)
+              foreground: root.foreground
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  var alias = String(modelData.alias || "")
+                  root.tunnelHost = alias
+                  hostField.text = alias
+                  root.hostPicked = true
+                  root.localError = ""
+                  hostField.forceActiveFocus()
+                }
               }
-            }
 
-            Column {
-              id: suggestion
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              anchors.leftMargin: Style.space(8)
-              anchors.rightMargin: Style.space(8)
-              spacing: Style.space(1)
+              Column {
+                id: suggestion
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.space(8)
+                anchors.rightMargin: Style.space(8)
+                spacing: Style.space(1)
 
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: String(modelData.alias || "")
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                elide: Text.ElideRight
-              }
-              Text {
-                textFormat: Text.PlainText
-                visible: text !== ""
-                width: parent.width
-                text: root.hostDetail(modelData)
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                elide: Text.ElideRight
+                Text {
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  text: String(modelData.alias || "")
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  elide: Text.ElideRight
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  visible: text !== ""
+                  width: parent.width
+                  text: root.hostDetail(modelData)
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  elide: Text.ElideRight
+                }
               }
             }
           }
@@ -326,113 +368,150 @@ Item {
 
     PanelSeparator { foreground: root.foreground }
 
-    PanelSectionHeader {
-      text: root.strings.t("editor.forwards")
-      foreground: root.foreground
-      fontFamily: root.fontFamily
+    RowLayout {
+      width: parent.width
+      spacing: Style.space(6)
+
+      PanelSectionHeader {
+        Layout.fillWidth: true
+        text: root.strings.t("editor.forwards")
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+      }
+
+      PanelActionButton {
+        iconText: "󰐕"
+        tooltipText: root.strings.t("action.addForward")
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        focusable: true
+        onClicked: root.addForward()
+      }
     }
 
     Repeater {
       model: root.forwards
-      delegate: Column {
-        id: forwardEditor
+      delegate: BorderSurface {
+        id: forwardCard
         required property var modelData
         required property int index
+        readonly property string kind: String(modelData.type || "L")
+        readonly property int pad: Style.space(10)
+
         width: parent ? parent.width : implicitWidth
-        spacing: Style.space(6)
+        height: cardColumn.implicitHeight + pad * 2
+        radius: Style.cornerRadius
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.04)
+        borderSpec: Border.flat(Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.16), 1)
 
-        RowLayout {
-          width: parent.width
-          spacing: Style.space(6)
+        Column {
+          id: cardColumn
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.margins: forwardCard.pad
+          spacing: Style.space(8)
 
-          Column {
-            Layout.preferredWidth: Style.space(108)
-            Layout.alignment: Qt.AlignBottom
-            spacing: Style.space(2)
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(6)
 
             Text {
               textFormat: Text.PlainText
-              text: root.strings.t("editor.forward.type")
+              Layout.fillWidth: true
+              text: root.strings.t("editor.forward.index").arg(String(forwardCard.index + 1))
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
             }
-            Dropdown {
-              width: parent.width
-              showLabel: false
+
+            PanelActionButton {
+              iconText: "󰅖"
+              tooltipText: root.strings.t("action.removeForward")
               foreground: root.foreground
+              hoverColor: root.urgent
               fontFamily: root.fontFamily
-              options: [
-                { value: "L", label: root.strings.t("editor.forward.typeL") },
-                { value: "R", label: root.strings.t("editor.forward.typeR") },
-                { value: "D", label: root.strings.t("editor.forward.typeD") }
-              ]
-              value: String(modelData.type || "L")
-              onChanged: function(value) { root.setForwardType(forwardEditor.index, value) }
+              focusable: true
+              onClicked: root.removeForward(forwardCard.index)
             }
           }
 
-          LabeledField {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignBottom
-            label: root.strings.t("editor.forward.bind")
-            placeholder: root.strings.t("editor.forward.bind.placeholder")
-            text: String(modelData.bind || "")
-            onEdited: function(text) { root.updateField(forwardEditor.index, "bind", text) }
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(6)
+
+            Column {
+              Layout.preferredWidth: root.typeColumnWidth
+              Layout.alignment: Qt.AlignTop
+              spacing: Style.space(2)
+
+              Text {
+                textFormat: Text.PlainText
+                text: root.strings.t("editor.forward.type")
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+              }
+              Dropdown {
+                width: parent.width
+                showLabel: false
+                rowHeight: root.fieldHeight
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                options: [
+                  { value: "L", label: root.strings.t("editor.forward.typeL") },
+                  { value: "R", label: root.strings.t("editor.forward.typeR") },
+                  { value: "D", label: root.strings.t("editor.forward.typeD") }
+                ]
+                value: String(modelData.type || "L")
+                onChanged: function(value) { root.setForwardType(forwardCard.index, value) }
+              }
+            }
+
+            LabeledField {
+              Layout.fillWidth: true
+              Layout.alignment: Qt.AlignTop
+              label: root.strings.t("editor.forward.bind")
+              placeholder: root.strings.t("editor.forward.bind.placeholder")
+              text: String(modelData.bind || "")
+              onEdited: function(text) { root.updateField(forwardCard.index, "bind", text) }
+            }
+
+            LabeledField {
+              Layout.preferredWidth: root.portColumnWidth
+              Layout.alignment: Qt.AlignTop
+              label: root.strings.t("editor.forward.port")
+              placeholder: root.strings.t("editor.forward.port.placeholder")
+              text: String(modelData.port || "")
+              onEdited: function(text) { root.updateField(forwardCard.index, "port", text) }
+            }
           }
 
-          LabeledField {
-            Layout.preferredWidth: Style.space(72)
-            Layout.alignment: Qt.AlignBottom
-            label: root.strings.t("editor.forward.port")
-            placeholder: root.strings.t("editor.forward.port.placeholder")
-            text: String(modelData.port || "")
-            onEdited: function(text) { root.updateField(forwardEditor.index, "port", text) }
-          }
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(6)
+            visible: forwardCard.kind !== "D"
 
-          PanelActionButton {
-            iconText: "󰅖"
-            tooltipText: root.strings.t("action.removeForward")
-            foreground: root.foreground
-            hoverColor: root.urgent
-            fontFamily: root.fontFamily
-            Layout.alignment: Qt.AlignBottom
-            onClicked: root.removeForward(forwardEditor.index)
-          }
-        }
+            LabeledField {
+              Layout.fillWidth: true
+              Layout.alignment: Qt.AlignTop
+              label: root.strings.t("editor.forward.targetHost")
+              placeholder: root.strings.t("editor.forward.targetHost.placeholder")
+              text: String(modelData.targetHost || "")
+              onEdited: function(text) { root.updateField(forwardCard.index, "targetHost", text) }
+            }
 
-        RowLayout {
-          width: parent.width
-          spacing: Style.space(6)
-          visible: String(modelData.type || "L") !== "D"
-
-          LabeledField {
-            Layout.fillWidth: true
-            label: root.strings.t("editor.forward.targetHost")
-            placeholder: root.strings.t("editor.forward.targetHost.placeholder")
-            text: String(modelData.targetHost || "")
-            onEdited: function(text) { root.updateField(forwardEditor.index, "targetHost", text) }
-          }
-
-          LabeledField {
-            Layout.preferredWidth: Style.space(96)
-            label: root.strings.t("editor.forward.targetPort")
-            placeholder: root.strings.t("editor.forward.targetPort.placeholder")
-            text: String(modelData.targetPort || "")
-            onEdited: function(text) { root.updateField(forwardEditor.index, "targetPort", text) }
+            LabeledField {
+              Layout.preferredWidth: root.portColumnWidth
+              Layout.alignment: Qt.AlignTop
+              label: root.strings.t("editor.forward.targetPort")
+              placeholder: root.strings.t("editor.forward.targetPort.placeholder")
+              text: String(modelData.targetPort || "")
+              onEdited: function(text) { root.updateField(forwardCard.index, "targetPort", text) }
+            }
           }
         }
       }
-    }
-
-    Button {
-      text: root.strings.t("action.addForward")
-      iconText: "󰐕"
-      foreground: root.foreground
-      fontFamily: root.fontFamily
-      bordered: true
-      focusable: true
-      onClicked: root.addForward()
     }
 
     Text {

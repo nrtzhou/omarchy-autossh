@@ -39,6 +39,7 @@
   "editor.host.suggestions": "来自 ~/.ssh/config",
   "editor.autostart": "登录时启动",
   "editor.forwards": "转发规则",
+  "editor.forward.index": "转发 %1",
   "editor.forward.type": "类型",
   "editor.forward.bind": "绑定地址",
   "editor.forward.port": "端口",

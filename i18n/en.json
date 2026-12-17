@@ -40,6 +40,7 @@
   "editor.host.suggestions": "From ~/.ssh/config",
   "editor.autostart": "Start at login",
   "editor.forwards": "Forwards",
+  "editor.forward.index": "Forward %1",
   "editor.forward.type": "Type",
   "editor.forward.bind": "Bind",
   "editor.forward.port": "Port",
