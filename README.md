@@ -1,5 +1,7 @@
 # Omarchy Autossh
 
+[简体中文](README.zh-CN.md)
+
 Omarchy bar plugin for autossh: see every tunnel's state, start/stop/restart, and create, edit, or delete tunnels from a keyboard-driven panel styled after Omarchy's Tailscale widget.
 
 ## Requirements
@@ -18,7 +20,7 @@ omarchy plugin add https://github.com/nrtzhou/omarchy-autossh.git --enable
 omarchy plugin validate ~/.config/omarchy/plugins/nrtzhou.autossh
 ```
 
-For development, link the checkout in place:
+`omarchy plugin add` clones the repository into `~/.config/omarchy/plugins/nrtzhou.autossh`, validates `manifest.json`, and refuses an already-used plugin id. With `--enable` it asks for a bar section interactively; non-interactive installs can pass `--yes` to use the manifest's `defaultSection` (`right`). For a development checkout, link it in place instead:
 
 ```bash
 ln -sfn "$PWD" ~/.config/omarchy/plugins/nrtzhou.autossh
@@ -27,6 +29,42 @@ omarchy plugin enable nrtzhou.autossh --section right
 ```
 
 Saving a file under the plugin folder reloads it in the running shell. Run `omarchy agent look plugin .` to render the bar widget without touching the bar.
+
+## Update and disable
+
+```bash
+omarchy plugin update nrtzhou.autossh
+omarchy plugin disable nrtzhou.autossh
+omarchy plugin enable nrtzhou.autossh --section right
+```
+
+- **Update** fetches `origin HEAD`, fast-forwards only (local modifications block it), re-validates the plugin and rolls back on validation failure, then reloads the shell plugin. Tunnel definitions and systemd units live outside the plugin directory and are untouched by an update. Existing units are self-contained; an updated helper will not rewrite a unit until that tunnel is saved again.
+- **Disable** unloads the bar widget and stops polling; running systemd units and the config file stay in place. **Enable** brings the widget back.
+
+## Uninstall and cleanup
+
+Omarchy has no uninstall hook: `omarchy plugin remove nrtzhou.autossh` only disables and deletes the plugin folder (or symlink). It does **not** stop or remove the generated units in `~/.config/systemd/user/omarchy-autossh-*.service`, nor `~/.config/omarchy-autossh/tunnels.json`. Those units are intentionally self-contained so they keep running if the plugin is disabled or removed.
+
+For a clean uninstall, remove plugin-managed units and config first, while the helper still exists:
+
+```bash
+python3 -I -B ~/.config/omarchy/plugins/nrtzhou.autossh/autossh_helper.py cleanup
+omarchy plugin remove nrtzhou.autossh --yes
+```
+
+`cleanup` stops every active plugin-managed unit, disables and deletes every `omarchy-autossh-*.service` found in the config and user unit directory (including orphans not present in the config), runs `systemctl --user daemon-reload`, deletes `tunnels.json` and removes the config directory if it is empty. It prints one JSON object such as `{"ok":true,"removed":["relay-redis"],"configRemoved":true,"errors":[]}` and exits 1 if any step failed. Deleting every tunnel from the panel first is an equivalent alternative for the units; run `cleanup` afterwards to remove the config file as well.
+
+If the plugin folder was already removed, clean up manually:
+
+```bash
+systemctl --user list-unit-files 'omarchy-autossh-*'
+systemctl --user disable --now omarchy-autossh-*.service
+rm -f ~/.config/systemd/user/omarchy-autossh-*.service
+systemctl --user daemon-reload
+rm -rf ~/.config/omarchy-autossh
+```
+
+Only run the wildcard unit commands when the list output shows matching units. If the plugin is re-enabled after a manual cleanup, the config starts empty again.
 
 ## Usage
 
@@ -110,7 +148,7 @@ python3 -m unittest discover -s tests
 omarchy plugin validate .
 ```
 
-The helper honours `OMARCHY_AUTOSSH_CONFIG` and `OMARCHY_AUTOSSH_SYSTEMD_DIR` so tests and previews run against isolated fixtures; external commands (`systemctl`, `journalctl`, `ss`, `ssh`) are found on `PATH`, so tests prepend fake binaries.
+The helper honours `OMARCHY_AUTOSSH_CONFIG` and `OMARCHY_AUTOSSH_SYSTEMD_DIR` so tests and previews run against isolated fixtures; external commands (`systemctl`, `journalctl`, `ss`, `ssh`) are found on `PATH`, so tests prepend fake binaries. `cleanup` also honours those overrides.
 
 ## Plugin ID
 
