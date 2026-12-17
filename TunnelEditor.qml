@@ -23,12 +23,12 @@ Item {
   property bool autostart: true
   property var forwards: []
   property string localError: ""
-  property bool hostPicked: false
 
   readonly property int fieldHeight: fieldMetrics.implicitHeight
   readonly property int typeColumnWidth: Style.space(112)
   readonly property int portColumnWidth: Style.space(84)
-  readonly property bool suggestionsVisible: hostField.fieldFocused && !hostPicked && hostSuggestions.length > 0
+  readonly property bool hostListEmpty: service !== null && service !== undefined && service.hostsLoaded
+    && service.hosts instanceof Array && service.hosts.length === 0
 
   signal saveRequested(var tunnel)
   signal cancelRequested()
@@ -37,23 +37,31 @@ Item {
   readonly property bool editing: initial !== null && initial !== undefined
   readonly property string displayedError: externalError !== "" ? externalError : localError
 
-  readonly property var hostSuggestions: {
-    var query = String(tunnelHost || "").trim().toLowerCase()
-    var source = service && service.hosts instanceof Array ? service.hosts : []
-    var all = []
-    for (var i = 0; i < source.length; i++) {
-      if (String(source[i].alias || "") !== "") all.push(source[i])
+  readonly property var hostOptions: {
+    var options = []
+    var list = service && service.hosts instanceof Array ? service.hosts : []
+    for (var i = 0; i < list.length; i++) {
+      var alias = String(list[i].alias || "")
+      if (alias !== "") options.push({ value: alias, label: alias })
     }
-    if (query === "") return all.slice(0, 5)
-    var exact = false
-    var matches = []
-    for (var j = 0; j < all.length; j++) {
-      var alias = String(all[j].alias || "")
-      var lower = alias.toLowerCase()
-      if (lower === query) exact = true
-      if (lower.indexOf(query) !== -1) matches.push(all[j])
+    var current = String(tunnelHost || "").trim()
+    if (current !== "") {
+      var exists = false
+      for (var j = 0; j < options.length; j++) if (options[j].value === current) { exists = true; break }
+      if (!exists) options.unshift({ value: current, label: current })
     }
-    return (exact ? all : matches).slice(0, 5)
+    return options
+  }
+
+  readonly property string selectedHostDetail: {
+    var host = String(tunnelHost || "").trim()
+    if (host === "") return ""
+    var list = service && service.hosts instanceof Array ? service.hosts : []
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].alias || "") === host) return hostDetail(list[i])
+    }
+    if (editing && initial && String(initial.host || "") === host && initial.resolved) return hostDetail({ alias: host, resolved: initial.resolved })
+    return ""
   }
 
   width: parent ? parent.width : implicitWidth
@@ -169,7 +177,6 @@ Item {
       autostart = true
       forwards = [{ type: "L", bind: "127.0.0.1", port: "", targetHost: "", targetPort: "" }]
     }
-    if (service) service.loadHosts(false)
   }
 
   Keys.onEscapePressed: function(event) {
@@ -192,7 +199,6 @@ Item {
     property string label: ""
     property string placeholder: ""
     property alias text: input.text
-    readonly property bool fieldFocused: input.activeFocus
     signal edited(string text)
 
     spacing: Style.space(2)
@@ -247,103 +253,48 @@ Item {
       width: parent.width
       spacing: Style.space(2)
 
-      LabeledField {
-        id: hostField
-        width: parent.width
-        label: root.strings.t("editor.host")
-        placeholder: root.strings.t("editor.host.placeholder")
-        text: root.tunnelHost
-        onEdited: function(text) {
-          root.tunnelHost = text
-          root.hostPicked = false
-          root.localError = ""
-        }
-      }
-
-      Connections {
-        target: hostField
-        function onFieldFocusedChanged() { if (hostField.fieldFocused) root.hostPicked = false }
-      }
-
       Text {
         textFormat: Text.PlainText
-        visible: root.suggestionsVisible
-        text: root.strings.t("editor.host.suggestions")
+        text: root.strings.t("editor.host")
         color: root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
       }
 
-      BorderSurface {
-        visible: root.suggestionsVisible
+      Dropdown {
         width: parent.width
-        height: suggestionColumn.implicitHeight + Style.space(8)
-        radius: Style.cornerRadius
-        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.04)
-        borderSpec: Border.flat(Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.16), 1)
-
-        Column {
-          id: suggestionColumn
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.top: parent.top
-          anchors.margins: Style.space(4)
-          spacing: Style.space(2)
-
-          Repeater {
-            model: root.hostSuggestions
-            delegate: CursorSurface {
-              required property var modelData
-              width: parent.width
-              implicitHeight: suggestion.implicitHeight + Style.space(8)
-              foreground: root.foreground
-
-              MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  var alias = String(modelData.alias || "")
-                  root.tunnelHost = alias
-                  hostField.text = alias
-                  root.hostPicked = true
-                  root.localError = ""
-                  hostField.forceActiveFocus()
-                }
-              }
-
-              Column {
-                id: suggestion
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: Style.space(8)
-                anchors.rightMargin: Style.space(8)
-                spacing: Style.space(1)
-
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  text: String(modelData.alias || "")
-                  color: root.foreground
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.body
-                  elide: Text.ElideRight
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  visible: text !== ""
-                  width: parent.width
-                  text: root.hostDetail(modelData)
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                  elide: Text.ElideRight
-                }
-              }
-            }
-          }
+        showLabel: false
+        rowHeight: root.fieldHeight
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        options: root.hostOptions
+        value: root.tunnelHost
+        onChanged: function(value) {
+          root.tunnelHost = value
+          root.localError = ""
         }
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: root.selectedHostDetail !== ""
+        width: parent.width
+        text: root.selectedHostDetail
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideRight
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: root.hostListEmpty
+        width: parent.width
+        text: root.strings.t("editor.host.empty")
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        wrapMode: Text.WordWrap
       }
     }
 

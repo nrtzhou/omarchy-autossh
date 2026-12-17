@@ -11,7 +11,7 @@ Omarchy bar plugin for autossh: see every tunnel's state, start/stop/restart, an
 - `python3` (standard library only; the helper runs with `python3 -I -B`)
 - A running `systemd --user` manager
 
-SSH hosts are resolved by OpenSSH, so identity files, ports, and jump hosts come from `~/.ssh/config`. Keys protected by a passphrase cannot be unlocked interactively by a `systemd --user` unit and are out of scope.
+SSH hosts are selected from the `Host` aliases in `~/.ssh/config`, so identity files, ports, and jump hosts are resolved by OpenSSH. Password-only hosts are out of scope because autossh runs under `systemd --user` without a terminal to answer prompts; keys protected by a passphrase cannot be unlocked interactively either.
 
 ## Install
 
@@ -88,7 +88,7 @@ Panel keyboard shortcuts:
 | `tab` | Switch to the neighbouring panel |
 | `esc` | Close the panel, or leave the editor |
 
-In the editor, use the mouse or `tab` between fields. The SSH host field suggests aliases from `~/.ssh/config` and also accepts `user@host` or `host:port` / `user@host:port`.
+In the editor, use the mouse or `tab` between fields. The SSH host field is a dropdown of `Host` aliases from `~/.ssh/config`, with the resolved `user@host:port` shown underneath. Configure identity files, ports, and jump hosts as `Host` entries in `~/.ssh/config`; raw `user@host` input is not offered because it bypasses those settings and cannot prompt for a password.
 
 ## How it works
 

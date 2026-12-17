@@ -11,7 +11,7 @@ Omarchy 栏上的 autossh 插件：以仿照 Omarchy 内置 Tailscale 小组件�
 - `python3`（仅用标准库；helper 以 `python3 -I -B` 运行）
 - 正在运行的 `systemd --user` 管理器
 
-SSH 主机由 OpenSSH 解析，身份文件、端口和跳板主机都来自 `~/.ssh/config`。带 passphrase 的密钥无法由 `systemd --user` 单元交互解锁，不在支持范围内。
+SSH 主机从 `~/.ssh/config` 的 `Host` 别名中选择，身份文件、端口和跳板主机都交给 OpenSSH 解析。仅密码认证的主机不在支持范围内：autossh 运行在 `systemd --user` 下没有终端可输入密码；带 passphrase 的密钥也无法交互解锁。
 
 ## 安装
 
@@ -88,7 +88,7 @@ rm -rf ~/.config/omarchy-autossh
 | `tab` | 切换到相邻面板 |
 | `esc` | 关闭面板，或退出编辑器 |
 
-编辑器中可用鼠标或在字段间按 `tab`。SSH 主机字段会提示 `~/.ssh/config` 的别名，也接受 `user@host` 或 `host:port` / `user@host:port`。
+编辑器中可用鼠标或在字段间按 `tab`。SSH 主机字段与转发类型一样是下拉框，列出 `~/.ssh/config` 中的 `Host` 别名，并在下方显示解析后的 `user@host:port`。身份文件、端口和跳板主机请配置在对应的 `Host` 条目中；不提供裸 `user@host` 输入，因为它会绕过这些设置且无法提示输入密码。
 
 ## 工作原理
 

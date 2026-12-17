@@ -162,7 +162,7 @@ Panel {
     confirmOpen = false
     var flick = panelFlick
     if (flick) flick.contentY = 0
-    autossh.loadHosts(false)
+    autossh.loadHosts(true)
     Qt.callLater(focusPage)
   }
 
