@@ -512,5 +512,64 @@ class StatusTests(HelperTestCase):
         self.assertIsNone(result["hosts"][1]["resolved"])
 
 
+class CleanupTests(HelperTestCase):
+    def write_config(self, tunnels):
+        self.config.parent.mkdir(parents=True, exist_ok=True)
+        self.config.write_text(json.dumps({"version": 1, "tunnels": tunnels}), encoding="utf-8")
+
+    def test_cleanup_removes_units_config_and_orphans(self):
+        relay = self.tunnel()
+        office = self.tunnel(
+            id="office-db", name="Office DB", host="office", autostart=False,
+            forwards=[{"type": "D", "bind": "", "port": 1080}],
+        )
+        self.write_config([relay, office])
+        self.write_unit_for(relay)
+        self.write_unit_for(office)
+        orphan = self.units / "omarchy-autossh-orphan.service"
+        orphan.write_text("", encoding="utf-8")
+        relay_unit = model.unit_name("relay-redis")
+        office_unit = model.unit_name("office-db")
+        self.set_fake("systemctl", ["--user", "show", "-p", "Id,ActiveState,SubState,Result,UnitFileState", "--", relay_unit],
+                      stdout=show_block(relay_unit, "active"))
+        self.set_fake("systemctl", ["--user", "show", "-p", "Id,ActiveState,SubState,Result,UnitFileState", "--", office_unit],
+                      stdout=show_block(office_unit, "inactive", "dead", "success", "disabled"))
+        code, result = self.run_helper("cleanup")
+        self.assertEqual(code, 0, result)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["removed"], ["office-db", "orphan", "relay-redis"])
+        self.assertTrue(result["configRemoved"])
+        self.assertEqual(result["errors"], [])
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.config.parent.exists())
+        self.assertFalse(self.units.joinpath(relay_unit).exists())
+        self.assertFalse(self.units.joinpath(office_unit).exists())
+        self.assertFalse(orphan.exists())
+        names = self.call_names()
+        self.assertIn(("systemctl", f"--user stop {relay_unit}"), names)
+        self.assertIn(("systemctl", f"--user disable {relay_unit}"), names)
+        self.assertIn(("systemctl", f"--user disable {office_unit}"), names)
+        self.assertIn(("systemctl", "--user disable omarchy-autossh-orphan.service"), names)
+        self.assertIn(("systemctl", "--user daemon-reload"), names)
+        stop_index = names.index(("systemctl", f"--user stop {relay_unit}"))
+        disable_index = names.index(("systemctl", f"--user disable {relay_unit}"))
+        self.assertLess(stop_index, disable_index)
+
+    def test_cleanup_reports_errors_but_still_removes_artifacts(self):
+        self.config.parent.mkdir(parents=True, exist_ok=True)
+        self.config.write_text("{broken", encoding="utf-8")
+        orphan = self.units / "omarchy-autossh-orphan.service"
+        orphan.parent.mkdir(parents=True, exist_ok=True)
+        orphan.write_text("", encoding="utf-8")
+        code, result = self.run_helper("cleanup")
+        self.assertEqual(code, 1, result)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["configRemoved"])
+        self.assertIn("orphan", result["removed"])
+        self.assertTrue(any("Config" in error for error in result["errors"]))
+        self.assertFalse(self.config.exists())
+        self.assertFalse(orphan.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

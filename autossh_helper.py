@@ -334,6 +334,78 @@ def hosts_result():
     return {"ok": True, "hosts": hosts}
 
 
+def cleanup_result():
+    errors = []
+    ids = set()
+    try:
+        for tunnel in m.load_config().get("tunnels", []):
+            ids.add(tunnel["id"])
+    except m.HelperError as exc:
+        errors.append(m.clean_text(f"Config: {exc}"))
+    try:
+        directory = m.systemd_dir()
+        if directory.is_dir():
+            for path in directory.iterdir():
+                name = path.name
+                if not (name.startswith(m.UNIT_PREFIX) and name.endswith(m.UNIT_SUFFIX)):
+                    continue
+                tid = name[len(m.UNIT_PREFIX) : -len(m.UNIT_SUFFIX)]
+                if m.ID_RE.match(tid):
+                    ids.add(tid)
+    except OSError as exc:
+        errors.append(m.clean_text(f"Unit dir: {exc.strerror or exc}"))
+    removed = []
+    changed = False
+    for tid in sorted(ids):
+        unit = m.unit_name(tid)
+        existed = m.unit_path(tid).exists()
+        state = unit_state(tid).get("ActiveState", "")
+        if not existed and state not in ("active", "activating", "reloading", "deactivating"):
+            continue
+        ok = True
+        if state in ("active", "activating", "reloading", "deactivating"):
+            try:
+                systemctl_ok("stop", unit)
+            except m.HelperError as exc:
+                errors.append(m.clean_text(f"{tid}: {exc}"))
+                ok = False
+        if existed:
+            try:
+                systemctl_ok("disable", unit)
+            except m.HelperError as exc:
+                errors.append(m.clean_text(f"{tid}: {exc}"))
+                ok = False
+            try:
+                m.remove_unit(tid)
+                changed = True
+            except m.HelperError as exc:
+                errors.append(m.clean_text(f"{tid}: {exc}"))
+                ok = False
+        if ok:
+            removed.append(tid)
+    if changed:
+        try:
+            systemctl_ok("daemon-reload")
+        except m.HelperError as exc:
+            errors.append(m.clean_text(f"daemon-reload: {exc}"))
+    config_file = m.config_path()
+    config_removed = False
+    try:
+        if config_file.exists():
+            config_file.unlink()
+            config_removed = True
+    except OSError as exc:
+        errors.append(m.clean_text(f"Config: {exc.strerror or exc}"))
+    try:
+        config_file.parent.rmdir()
+    except OSError:
+        pass
+    result = {"ok": not errors, "removed": removed, "configRemoved": config_removed, "errors": errors}
+    if errors:
+        result["error"] = m.clean_text("; ".join(errors))
+    return result
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -360,6 +432,10 @@ def main(argv=None):
             if len(argv) != 2:
                 raise m.HelperError("all expects start or stop")
             result = all_result(argv[1])
+        elif command == "cleanup":
+            result = cleanup_result()
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if result.get("ok") else 1
         else:
             raise m.HelperError(f"Unknown command: {command}")
     except m.HelperError as exc:
