@@ -4,6 +4,8 @@
 
 Omarchy bar plugin for autossh: see every tunnel's state, start/stop/restart, and create, edit, or delete tunnels from a keyboard-driven panel styled after Omarchy's Tailscale widget.
 
+![Autossh panel](preview.png)
+
 ## Requirements
 
 - Omarchy's Quickshell desktop (`qs.Commons` and `qs.Ui`)

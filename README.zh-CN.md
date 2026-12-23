@@ -4,6 +4,8 @@
 
 Omarchy 栏上的 autossh 插件：以仿照 Omarchy 内置 Tailscale 小组件的键盘驱动面板，查看每条隧道的状态、启动/停止/重启，以及新建、编辑或删除隧道。
 
+![Autossh 面板](preview.png)
+
 ## 依赖
 
 - Omarchy 的 Quickshell 桌面（`qs.Commons` 与 `qs.Ui`）
