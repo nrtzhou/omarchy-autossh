@@ -153,3 +153,7 @@ The helper honours `OMARCHY_AUTOSSH_CONFIG` and `OMARCHY_AUTOSSH_SYSTEMD_DIR` so
 ## Plugin ID
 
 The plugin id is `nrtzhou.autossh` (Omarchy reserves the `omarchy.*` namespace). The bar keys layout and per-widget settings by that id; `refreshIntervalSec` (5–3600, default 10) controls how often the helper polls while the shell runs.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
