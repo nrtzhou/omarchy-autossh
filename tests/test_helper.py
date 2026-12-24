@@ -438,6 +438,49 @@ class LifecycleTests(HelperTestCase):
         names = self.call_names()
         self.assertFalse(any("start" in args or "reset-failed" in args or "daemon-reload" in args for _, args in names))
 
+    def test_action_refuses_when_loaded_path_query_fails(self):
+        tunnel = self.tunnel()
+        self.write_config_tunnel(tunnel)
+        self.write_unit_for(tunnel)
+        unit = "omarchy-autossh-relay-redis.service"
+        self.set_fake("systemctl", ["--user", "show", "-p", "FragmentPath", "--", unit],
+                      code=1, stderr="systemd unavailable")
+        code, result = self.run_helper("action", "relay-redis", "start")
+        self.assertEqual(code, 1, result)
+        self.assertIn("systemd unavailable", result["error"])
+        names = self.call_names()
+        self.assertFalse(any("start" in args or "reset-failed" in args for _, args in names))
+
+    def test_save_refuses_unit_loaded_from_unexpected_path(self):
+        tunnel = self.tunnel()
+        self.write_config_tunnel(tunnel)
+        self.write_unit_for(tunnel)
+        unit = "omarchy-autossh-relay-redis.service"
+        before = self.config.read_text(encoding="utf-8")
+        self.set_fake("systemctl", ["--user", "show", "-p", "FragmentPath", "--", unit],
+                      stdout=f"FragmentPath={self.root / 'elsewhere' / unit}\n")
+        code, result = self.run_helper("save", json.dumps(dict(tunnel, name="Renamed")))
+        self.assertEqual(code, 1, result)
+        self.assertIn("unexpected path", result["error"])
+        self.assertEqual(self.config.read_text(encoding="utf-8"), before)
+        names = self.call_names()
+        self.assertFalse(any("restart" in args or "daemon-reload" in args for _, args in names))
+
+    def test_delete_refuses_unit_loaded_from_unexpected_path(self):
+        tunnel = self.tunnel()
+        self.write_config_tunnel(tunnel)
+        self.write_unit_for(tunnel)
+        unit = "omarchy-autossh-relay-redis.service"
+        self.set_fake("systemctl", ["--user", "show", "-p", "FragmentPath", "--", unit],
+                      stdout=f"FragmentPath={self.root / 'elsewhere' / unit}\n")
+        code, result = self.run_helper("delete", "relay-redis")
+        self.assertEqual(code, 1, result)
+        self.assertIn("unexpected path", result["error"])
+        self.assertTrue((self.units / unit).exists())
+        self.assertEqual(len(json.loads(self.config.read_text(encoding="utf-8"))["tunnels"]), 1)
+        names = self.call_names()
+        self.assertFalse(any("stop" in args or "disable" in args for _, args in names))
+
     def test_actions_and_all(self):
         t1 = self.tunnel()
         t2 = self.tunnel(id="server-db", name="Server DB", host="server")
@@ -671,6 +714,24 @@ class CleanupTests(HelperTestCase):
         self.assertTrue(foreign.exists())
         self.assertTrue(self.config.exists())
         self.assertEqual(self.call_names(), [])
+
+    def test_cleanup_skips_unit_loaded_from_unexpected_path(self):
+        tunnel = self.tunnel()
+        self.write_config([tunnel])
+        self.write_unit_for(tunnel)
+        unit = model.unit_name("relay-redis")
+        self.set_fake("systemctl", ["--user", "show", "-p", "FragmentPath", "--", unit],
+                      stdout=f"FragmentPath={self.root / 'elsewhere' / unit}\n")
+        code, result = self.run_helper("cleanup")
+        self.assertEqual(code, 1, result)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["configRemoved"])
+        self.assertEqual(result["removed"], [])
+        self.assertTrue(any("unexpected path" in error for error in result["errors"]))
+        self.assertTrue((self.units / unit).exists())
+        self.assertTrue(self.config.exists())
+        names = self.call_names()
+        self.assertFalse(any("stop" in args or "disable" in args for _, args in names))
 
     def test_cleanup_keeps_config_when_active_unit_file_is_missing(self):
         tunnel = self.tunnel()
