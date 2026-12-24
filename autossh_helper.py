@@ -65,8 +65,14 @@ def query_units(units):
 
 
 def unit_state(tid):
-    blocks = query_units([m.unit_name(tid)])
-    return blocks.get(m.unit_name(tid), {})
+    unit = m.unit_name(tid)
+    result = systemctl(
+        "show", "-p", "Id,ActiveState,SubState,Result,UnitFileState", "--", unit
+    )
+    if result.returncode != 0:
+        message = m.clean_text(result.stderr or result.stdout or "systemctl show failed")
+        raise m.HelperError(message or "systemctl show failed")
+    return m.parse_show(result.stdout).get(unit, {})
 
 
 def read_listeners():
@@ -402,7 +408,11 @@ def cleanup_result():
             except m.HelperError as exc:
                 errors.append(m.clean_text(f"{tid}: {exc}; skipped"))
                 continue
-        state = unit_state(tid).get("ActiveState", "")
+        try:
+            state = unit_state(tid).get("ActiveState", "")
+        except m.HelperError as exc:
+            errors.append(m.clean_text(f"{tid}: {exc}"))
+            continue
         if not existed:
             if state in active_states:
                 errors.append(m.clean_text(

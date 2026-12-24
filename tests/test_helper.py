@@ -733,6 +733,24 @@ class CleanupTests(HelperTestCase):
         names = self.call_names()
         self.assertFalse(any("stop" in args or "disable" in args for _, args in names))
 
+    def test_cleanup_keeps_unit_and_config_when_state_query_fails(self):
+        tunnel = self.tunnel()
+        self.write_config([tunnel])
+        self.write_unit_for(tunnel)
+        unit = model.unit_name("relay-redis")
+        self.set_fake("systemctl", ["--user", "show", "-p", "Id,ActiveState,SubState,Result,UnitFileState", "--", unit],
+                      code=1, stderr="systemd unavailable")
+        code, result = self.run_helper("cleanup")
+        self.assertEqual(code, 1, result)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["configRemoved"])
+        self.assertEqual(result["removed"], [])
+        self.assertTrue(any("systemd unavailable" in error for error in result["errors"]))
+        self.assertTrue((self.units / unit).exists())
+        self.assertTrue(self.config.exists())
+        names = self.call_names()
+        self.assertFalse(any("stop" in args or "disable" in args or "daemon-reload" in args for _, args in names))
+
     def test_cleanup_keeps_config_when_active_unit_file_is_missing(self):
         tunnel = self.tunnel()
         self.write_config([tunnel])
