@@ -54,7 +54,7 @@ python3 -I -B ~/.config/omarchy/plugins/nrtzhou.autossh/autossh_helper.py cleanu
 omarchy plugin remove nrtzhou.autossh --yes
 ```
 
-`cleanup` 会停止所有活跃的插件管理单元，停用并删除配置与用户单元目录中发现的所有 `omarchy-autossh-*.service`（包括配置里已不存在的孤儿单元），执行 `systemctl --user daemon-reload`，删除 `tunnels.json`，并在配置目录为空时删除该目录。它输出单个 JSON 对象，例如 `{"ok":true,"removed":["relay-redis"],"configRemoved":true,"errors":[]}`；任何一步失败都以退出码 1 结束。先在面板里逐条删除所有隧道也能等效清理单元；之后再运行 `cleanup` 可一并删除配置文件。
+`cleanup` 会停止所有活跃的插件管理单元，停用并删除配置与用户单元目录中由本插件生成的 `omarchy-autossh-*.service`（包括配置里已不存在的孤儿单元），执行 `systemctl --user daemon-reload`，删除 `tunnels.json`，并在配置目录为空时删除该目录。不带本插件生成标记的单元会被跳过并报告。若停止或停用失败，该单元与 `tunnels.json` 都会保留，以便继续停止或恢复隧道；保存与删除隧道时也拒绝改动非本插件生成的单元。它输出单个 JSON 对象，例如 `{"ok":true,"removed":["relay-redis"],"configRemoved":true,"errors":[]}`；任何一步失败都以退出码 1 结束。先在面板里逐条删除所有隧道也能等效清理单元；之后再运行 `cleanup` 可一并删除配置文件。
 
 如果插件目录已经被删除，可手动清理：
 
