@@ -629,6 +629,22 @@ class CleanupTests(HelperTestCase):
         self.assertTrue(self.config.exists())
         self.assertEqual(self.call_names(), [])
 
+    def test_cleanup_keeps_config_when_active_unit_file_is_missing(self):
+        tunnel = self.tunnel()
+        self.write_config([tunnel])
+        unit = model.unit_name("relay-redis")
+        self.set_fake("systemctl", ["--user", "show", "-p", "Id,ActiveState,SubState,Result,UnitFileState", "--", unit],
+                      stdout=show_block(unit, "active"))
+        code, result = self.run_helper("cleanup")
+        self.assertEqual(code, 1, result)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["configRemoved"])
+        self.assertEqual(result["removed"], [])
+        self.assertTrue(any("missing" in error for error in result["errors"]))
+        self.assertTrue(self.config.exists())
+        names = self.call_names()
+        self.assertFalse(any("stop" in args or "disable" in args or "daemon-reload" in args for _, args in names))
+
     def test_cleanup_keeps_unit_and_config_when_stop_fails(self):
         tunnel = self.tunnel()
         self.write_config([tunnel])
